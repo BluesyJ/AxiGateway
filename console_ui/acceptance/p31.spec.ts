@@ -1,3 +1,4 @@
+import { fixtures } from "../browser-fixtures";
 import { test, expect, type Page, type Locator } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -7,7 +8,7 @@ import { titles, type View } from "../src/data";
 
 type Row = Record<string, any>;
 const directory = process.env.P31_RUN_DIR!;
-const base = "http://127.0.0.1:18789";
+const base = fixtures.console;
 const views = Object.keys(titles) as View[];
 const sourceNames = ["reported", "derived", "estimated", "missing", "unknown"];
 const fmt = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 6 });
@@ -277,7 +278,7 @@ test.beforeAll(async ({ browser }) => {
     [
       "-NoProfile",
       "-Command",
-      "(Get-NetTCPConnection -State Listen -LocalPort 18789).LocalAddress",
+      `(Get-NetTCPConnection -State Listen -LocalPort ${fixtures.consolePort}).LocalAddress`,
     ],
     { encoding: "utf8" },
   )

@@ -14,6 +14,7 @@ import httpx
 import yaml
 
 from axi_gateway.access.policy import PolicyError
+from axi_gateway.playground.conversations import Conversations
 from axi_gateway.playground.models import ModelStore, check_model_destination
 from axi_gateway.playground.monitor import Monitor
 from axi_gateway.secrets import master_key, private_event_directory
@@ -147,6 +148,22 @@ class ModelRuntime:
             model = await asyncio.to_thread(self.store.selected, data["model"])
             if data["revision"] != model["revision"]:
                 raise PolicyError(409, "model_configuration_changed")
+            conversation = None
+            if "conversation_id" in data:
+                history = Conversations(self.store.directory)
+                conversation = await asyncio.to_thread(
+                    history.get, data["conversation_id"]
+                )
+                if (
+                    conversation["model"] != model["id"]
+                    or conversation["revision"] != model["revision"]
+                    or [
+                        {"role": m["role"], "content": m["content"]}
+                        for m in conversation["messages"]
+                    ]
+                    != data["messages"][:-1]
+                ):
+                    raise PolicyError(409, "conversation_changed")
             call_id = str(uuid4())
             started = time.monotonic()
             monitor = Monitor(self.store.directory)
@@ -184,7 +201,22 @@ class ModelRuntime:
                         )
                     except (OSError, sqlite3.Error):
                         recorded = False
+            saved_turn = {}
+            if conversation is not None:
+                prompt = data["messages"][-1]["content"]
+                for secret in (model["key"], self.master):
+                    if secret:
+                        prompt = prompt.replace(secret, "[已隐藏凭据]")
+                saved_turn["user_message"] = prompt
+                try:
+                    saved_turn["conversation"] = await asyncio.to_thread(
+                        history.append, conversation, prompt, reply
+                    )
+                except PolicyError:
+                    # The upstream already completed. Preserve its reply without retry.
+                    saved_turn["history_save_failed"] = True
             return dict(
+                **saved_turn,
                 reply=reply,
                 model=model["id"],
                 duration_ms=elapsed,

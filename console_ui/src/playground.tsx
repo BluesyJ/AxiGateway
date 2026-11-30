@@ -14,15 +14,16 @@ import {
   Send,
   ShieldCheck,
   SlidersHorizontal,
-  Terminal,
+  PanelsTopLeft,
+  UserRound,
   Server,
   MessageSquare,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import "./style.css";
 import "./playground.css";
-import { ModelWorkspace } from "./models";
+import { ModelManager, api as modelApi, failed, type Model } from "./models";
+import { ModelChat } from "./model-chat";
 import { Monitoring } from "./monitor";
 
 type Policy = {
@@ -218,7 +219,7 @@ function PolicyEditor({
             />
             启用应用
           </label>
-          <p className="pg-help">同一应用共享限额；停用后阻断新请求。</p>
+          <p className="pg-help">同一应用的所有用户共享此限额。</p>
         </fieldset>
         {message && (
           <p className="pg-error" role="alert">
@@ -237,7 +238,14 @@ function PolicyEditor({
 }
 
 function Playground() {
-  const [view, setView] = useState<View>("models");
+  const [view, setView] = useState<View>(() =>
+    sessionStorage.getItem("axi.playground.view") === "chat"
+      ? "chat"
+      : "models",
+  );
+  useEffect(() => {
+    sessionStorage.setItem("axi.playground.view", view);
+  }, [view]);
   const [state, setState] = useState<State | null>(null);
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
@@ -305,121 +313,150 @@ function Playground() {
       void refresh();
     }
   }
-  const nav = [
-    ["models", "我的模型", Server],
-    ["chat", "模型对话", MessageSquare],
-    ["records", "调用记录", Activity],
-    ["operations", "治理审计", History],
-    ["call", "调用试验", FlaskConical],
-    ["policies", "应用权限", SlidersHorizontal],
-    ["events", "演示调用记录", Activity],
-    ["audit", "演示治理审计", History],
+  const [catalog, setCatalog] = useState<Model[] | null>(null);
+  const [catalogError, setCatalogError] = useState("");
+  const [initialModel, setInitialModel] = useState<string>();
+  const [chatBusy, setChatBusy] = useState(false);
+  useEffect(() => {
+    if (view !== "chat") return;
+    let current = true;
+    setCatalogError("");
+    modelApi("models")
+      .then(({ models }) => {
+        if (current) setCatalog(models);
+      })
+      .catch((e) => {
+        if (current) setCatalogError(failed(e));
+      });
+    return () => {
+      current = false;
+    };
+  }, [view, modelRefresh]);
+  const groups = [
+    {
+      label: "资源与使用",
+      links: [
+        ["models", "模型管理", Server],
+        ["chat", "模型对话", MessageSquare],
+      ],
+    },
+    {
+      label: "观测",
+      links: [
+        ["records", "调用记录", Activity],
+        ["operations", "治理审计", History],
+      ],
+    },
+    {
+      label: "权限演示",
+      links: [
+        ["call", "调用试验", FlaskConical],
+        ["policies", "应用权限", SlidersHorizontal],
+        ["events", "演示调用记录", Activity],
+        ["audit", "演示治理审计", History],
+      ],
+    },
   ] as const;
-  const titles = {
-    models: "我的模型",
-    chat: "模型对话",
-    call: "模型 Playground",
-    policies: "应用权限",
-    records: "调用记录",
-    operations: "治理审计",
-    events: "演示调用记录",
-    audit: "演示治理审计",
-  };
-  const subtitles = {
-    models: "添加自己的 OpenAI 兼容模型，配置加密保存在本机。",
-    chat: "选择已添加的模型，进行连续对话测试。",
-    call: "选一个应用，亲手验证模型访问规则。",
-    policies: "为每个应用设置模型范围、调用上限和启用状态。",
-    records: "查看自有模型的真实调用、用量与对话详情。",
-    operations: "查看本机模型配置的实际操作历史。",
-    events: "读取当前演示环境的 P2 事件库，仅保留调用元数据。",
-    audit: "查看应用权限、限额和启用状态的变更记录。",
-  };
+  const group = groups.find((g) => g.links.some(([id]) => id === view))!;
+  const title = group.links.find(([id]) => id === view)![1];
   return (
     <div className="pg-shell">
       <aside className="pg-sidebar">
         <div className="pg-brand">
-          <span className="pg-logo">
-            <Terminal size={20} />
-          </span>
-          <div>
-            <strong>ItbigtecGateway</strong>
-            <small>LOCAL WORKSPACE</small>
-          </div>
+          <PanelsTopLeft aria-hidden="true" size={21} />
+          <strong>ItbigtecGateway</strong>
         </div>
-        <span className="pg-section-label">试用工作区</span>
-        <nav aria-label="Playground 导航">
-          {nav.map(([key, label, Icon]) => (
-            <button
-              key={key}
-              aria-current={view === key ? "page" : undefined}
-              onClick={() => {
-                setView(key);
-                setNotice("");
-              }}
-            >
-              <Icon size={18} />
-              {label}
-              {view === key && <ChevronRight size={15} />}
-            </button>
+        <nav aria-label="工作台导航">
+          {groups.map(({ label, links }) => (
+            <div className="pg-nav-group" key={label}>
+              <h2>{label}</h2>
+              {links.map(([id, label, Icon]) => (
+                <button
+                  key={id}
+                  aria-current={view === id ? "page" : undefined}
+                  onClick={() => {
+                    setView(id);
+                    setNotice("");
+                  }}
+                >
+                  <Icon size={16} aria-hidden="true" />
+                  {label}
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
-        <div className="pg-sidebar-note">
-          <ShieldCheck size={18} />
-          <strong>本机工作区</strong>
-          <p>自有模型用于真实对话；应用权限与调用试验使用独立演示环境。</p>
-          <span className="pg-tag">仅本机操作</span>
-        </div>
-        <div className="pg-sidebar-bottom">
-          <span className="pg-dot" />
-          127.0.0.1<span>PLAYGROUND</span>
+        <div className="pg-account">
+          <UserRound size={16} />
+          本机操作员
         </div>
       </aside>
       <div className="pg-workspace">
         <header className="pg-topbar">
           <span>
-            工作区 <ChevronRight size={14} /> {titles[view]}
+            {group.label}
+            <ChevronRight size={13} />
+            {title}
           </span>
-          <span className="pg-tag">
-            <FlaskConical size={13} />
-            {localView ? "本机模型" : "DEMO"}
-          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() =>
+              localView ? setModelRefresh((v) => v + 1) : void refresh()
+            }
+            disabled={!localView && loading}
+          >
+            <RefreshCw
+              size={14}
+              className={!localView && loading ? "pg-spin" : ""}
+            />
+            刷新
+          </Button>
         </header>
-        <main className="pg-main">
-          <div className="pg-page-title">
-            <div>
-              <div className="pg-eyebrow">MODEL ACCESS / SANDBOX</div>
-              <h1>{titles[view]}</h1>
-              <p>{subtitles[view]}</p>
+        <main className={"pg-main" + (view === "chat" ? " pg-main-chat" : "")}>
+          {!modelView && (
+            <div className="pg-page-title">
+              <h1>{title}</h1>
             </div>
-            <Button
-              onClick={() =>
-                localView ? setModelRefresh((v) => v + 1) : void refresh()
-              }
-              disabled={!localView && loading}
-            >
-              <RefreshCw size={15} className={loading ? "pg-spin" : ""} />
-              刷新
-            </Button>
-          </div>
-          <div className="pg-banner">
-            <FlaskConical size={17} />
-            <span>
-              {localView
-                ? "本机模型测试 · 仅点击发送时调用所选服务 · 无企业登录"
-                : "当前为演示环境 · 无需真实 Key · 固定假回复 · 本机操作员可管理合成应用"}
-            </span>
-          </div>
+          )}
+          {view === "models" && (
+            <ModelManager
+              refresh={modelRefresh}
+              chatBusy={chatBusy}
+              onChat={(id) => {
+                setInitialModel(id);
+                setView("chat");
+              }}
+            />
+          )}
+          {view === "chat" && catalogError && (
+            <div className="pg-feedback" role="alert">
+              <p>{catalogError}</p>
+              <Button onClick={() => setModelRefresh((v) => v + 1)}>
+                重新加载模型
+              </Button>
+            </div>
+          )}
+          {view === "chat" && !catalog && !catalogError && (
+            <p className="pg-empty" role="status">
+              正在加载模型配置…
+            </p>
+          )}
+          {catalog && (
+            <div hidden={view !== "chat"}>
+              <ModelChat
+                models={catalog}
+                initialModel={initialModel}
+                active={view === "chat"}
+                refresh={modelRefresh}
+                onModelSelectionHandled={() => setInitialModel(undefined)}
+                onViewRecords={() => setView("records")}
+                onSendingChange={setChatBusy}
+              />
+            </div>
+          )}
           {monitorView && (
             <Monitoring key={view} view={view} refresh={modelRefresh} />
-          )}
-          {modelView && (
-            <ModelWorkspace
-              view={view}
-              refresh={modelRefresh}
-              goChat={() => setView("chat")}
-              goRecords={() => setView("records")}
-            />
           )}
           {!localView && error && (
             <Card className="pg-feedback" role="alert">
@@ -459,7 +496,7 @@ function Playground() {
                         </strong>
                       </div>
                       <div>
-                        <span>本次运行到达假上游</span>
+                        <span>模拟服务调用</span>
                         <strong data-testid="upstream-count">
                           {state.upstream_calls}
                           <small>次</small>
@@ -472,7 +509,6 @@ function Playground() {
                       <div className="pg-call-grid">
                         <Card className="pg-input-card">
                           <div className="pg-card-title">
-                            <span className="pg-step">01</span>
                             <h2>发起调用</h2>
                           </div>
                           <form onSubmit={send}>
@@ -538,7 +574,6 @@ function Playground() {
                               />
                             </label>
                             <div className="pg-input-footer">
-                              <small>内容仅用于本次请求，不写入事件库。</small>
                               <span>{prompt.length} / 4096</span>
                             </div>
                             <Button
@@ -557,7 +592,6 @@ function Playground() {
                         </Card>
                         <Card className="pg-result-card">
                           <div className="pg-card-title">
-                            <span className="pg-step">02</span>
                             <h2>调用结果</h2>
                             {result && (
                               <span
@@ -626,14 +660,6 @@ function Playground() {
                         </Card>
                       </div>
                     )}
-                    <div className="pg-guide">
-                      <strong>试一试权限控制</strong>
-                      <p>
-                        切换到模型 B，观察阿汐被拒绝；在「应用权限」中授予模型 B
-                        后再试。将上限改为
-                        1，连续发送两次观察限流；停用应用后再次调用。
-                      </p>
-                    </div>
                   </>
                 )}
                 {view === "policies" &&
@@ -646,7 +672,7 @@ function Playground() {
                           models={state.models}
                           saved={async () => {
                             await refresh();
-                            setNotice("设置已保存，后续请求按新规则检查。");
+                            setNotice("设置已保存。");
                           }}
                         />
                       ))}
@@ -666,7 +692,7 @@ function Playground() {
                     <Card className="pg-table-card">
                       <div className="pg-card-title">
                         <h2>最近调用</h2>
-                        <small>最多 50 条 · 用量为合成数据</small>
+                        <small>最近 50 条</small>
                       </div>
                       <div className="pg-table-scroll">
                         <table>
@@ -761,13 +787,6 @@ function Playground() {
                   ))}
               </>
             ))}
-          <footer className="pg-footer">
-            <span>ItbigtecGateway · Playground</span>
-            <span>
-              时间按浏览器本地时区显示 ·{" "}
-              {Intl.DateTimeFormat().resolvedOptions().timeZone}
-            </span>
-          </footer>
         </main>
       </div>
     </div>

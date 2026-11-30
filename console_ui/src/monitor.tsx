@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Activity, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -220,6 +220,10 @@ export function Monitoring({
   const [selected, setSelected] = useState<RecordRow | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [detailError, setDetailError] = useState("");
+  const detailDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (selected) detailDialog.current?.showModal();
+  }, [selected]);
   useEffect(() => {
     setPage(1);
     setSelected(null);
@@ -362,57 +366,10 @@ export function Monitoring({
             ))}
           </div>
           <Card className="monitor-card">
-            <h2>Token 用量</h2>
-            <p>
-              各来源分别统计；缺失显示为 —。这是网关用量记录，不是供应商账单。
-            </p>
-            <UsageTable rows={data.usage} />
-          </Card>
-          <Card className="monitor-card">
-            <h2>按模型统计</h2>
-            {!data.models.length ? (
-              <p className="pg-empty">此筛选范围内暂无调用记录。</p>
-            ) : (
-              <div className="pg-table-wrap">
-                <table className="pg-table">
-                  <thead>
-                    <tr>
-                      <th>模型</th>
-                      <th>请求数</th>
-                      <th>成功 / 失败 / 未知</th>
-                      <th>平均调用耗时</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.models.map((m) => (
-                      <tr key={m.model_id}>
-                        <td>
-                          <strong>{m.name}</strong>
-                          <details>
-                            <summary>查看模型 token</summary>
-                            <UsageTable rows={m.usage} />
-                          </details>
-                        </td>
-                        <td>{m.requests}</td>
-                        <td>
-                          {m.success} / {m.errors} /{" "}
-                          {m.requests - m.success - m.errors}
-                        </td>
-                        <td>
-                          <Value value={m.avg_duration_ms} ms />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Card>
-          <Card className="monitor-card">
             <h2>请求明细</h2>
-            <p>
-              新请求显示端到端耗时，含首次网关启动；历史请求使用事件耗时。事件写入有短暂延迟。
-            </p>
+            {!data.items.length && (
+              <p className="pg-empty">此筛选范围内暂无调用记录。</p>
+            )}
             <div className="pg-table-wrap">
               <table className="pg-table">
                 <thead>
@@ -468,14 +425,58 @@ export function Monitoring({
             </div>
             <Pager page={page} total={data.total} setPage={setPage} />
           </Card>
+          <details className="monitor-summary">
+            <summary>用量与模型统计</summary>
+            <Card className="monitor-card">
+              <h2>Token 用量</h2>
+              <UsageTable rows={data.usage} />
+            </Card>
+            <Card className="monitor-card">
+              <h2>按模型统计</h2>
+              {!data.models.length ? (
+                <p className="pg-empty">暂无模型统计。</p>
+              ) : (
+                <div className="pg-table-wrap">
+                  <table className="pg-table">
+                    <thead>
+                      <tr>
+                        <th>模型</th>
+                        <th>请求数</th>
+                        <th>成功 / 失败 / 未知</th>
+                        <th>平均调用耗时</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.models.map((m) => (
+                        <tr key={m.model_id}>
+                          <td>
+                            <strong>{m.name}</strong>
+                            <details>
+                              <summary>查看模型 token</summary>
+                              <UsageTable rows={m.usage} />
+                            </details>
+                          </td>
+                          <td>{m.requests}</td>
+                          <td>
+                            {m.success} / {m.errors} /{" "}
+                            {m.requests - m.success - m.errors}
+                          </td>
+                          <td>
+                            <Value value={m.avg_duration_ms} ms />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Card>
+          </details>
         </>
       )}
       {!loading && !error && view === "operations" && audit && (
         <Card className="monitor-card">
           <h2>模型配置操作</h2>
-          <p>
-            记录添加、修改和删除操作；调用人是本机操作员，尚无企业登录。启用此功能前的操作不补造。
-          </p>
           {!audit.items.length ? (
             <div className="pg-empty">暂无模型配置操作记录。</div>
           ) : (
@@ -517,87 +518,89 @@ export function Monitoring({
         </Card>
       )}
       {selected && (
-        <div className="monitor-overlay">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-label="调用详情"
-            className="monitor-detail"
-          >
-            <div className="pg-row">
-              <h2>
-                <Activity size={20} />
-                调用详情
-              </h2>
-              <Button onClick={() => setSelected(null)} aria-label="关闭详情">
-                <X size={18} />
-              </Button>
-            </div>
-            {detailError ? (
-              <p role="alert">{detailError}</p>
-            ) : !detail ? (
-              <p role="status">正在加载详情…</p>
-            ) : (
-              <>
-                <dl className="monitor-facts">
-                  {[
-                    ["调用 ID", detail.record.litellm_call_id],
-                    ["模型", detail.record.name],
-                    ["上游模型", detail.record.upstream_model],
-                    ["配置版本", detail.record.revision],
-                    ["调用人", caller(detail.record.actor)],
-                    ["调用时间", localTime(detail.record.started_at)],
-                    ["调用结果", statuses[detail.record.result]],
-                    ["供应商结果", statuses[detail.record.provider_outcome]],
-                    [
-                      "客户端结果",
-                      detail.record.client_outcome === "unknown"
-                        ? null
-                        : detail.record.client_outcome,
-                    ],
-                    ["端到端耗时（ms）", detail.record.end_to_end_ms],
-                    ["事件耗时（ms）", detail.record.duration_ms],
-                    ["输入 token", detail.record.prompt_tokens],
-                    ["输出 token", detail.record.completion_tokens],
-                    ["总 token", detail.record.total_tokens],
-                    ["用量来源", sources[detail.record.usage_source]],
-                    ["缓存命中", detail.record.cache_hit_tokens],
-                    ["缓存未命中", detail.record.cache_miss_tokens],
-                    [
-                      "推理 token（包含在输出中）",
-                      detail.record.reasoning_tokens,
-                    ],
-                    [
-                      "错误类别",
-                      detail.record.error ?? detail.record.error_category,
-                    ],
-                  ].map(([key, value]) => (
-                    <div key={key}>
-                      <dt>{key}</dt>
-                      <dd>
-                        <Value value={value} />
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-                <h3>调用内容</h3>
-                <p>{bodyStatuses[detail.content.status] ?? "未记录正文"}</p>
-                {detail.content.messages?.map((m, i) => (
-                  <div className="pg-message" key={i}>
-                    <strong>{m.role}</strong>
-                    <p>{m.content}</p>
+        <dialog
+          ref={detailDialog}
+          onClose={() => setSelected(null)}
+          aria-modal="true"
+          aria-label="调用详情"
+          className="monitor-detail"
+        >
+          <div className="pg-row">
+            <h2>
+              <Activity size={20} />
+              调用详情
+            </h2>
+            <Button
+              onClick={() => detailDialog.current?.close()}
+              aria-label="关闭详情"
+            >
+              <X size={18} />
+            </Button>
+          </div>
+          {detailError ? (
+            <p role="alert">{detailError}</p>
+          ) : !detail ? (
+            <p role="status">正在加载详情…</p>
+          ) : (
+            <>
+              <dl className="monitor-facts">
+                {[
+                  ["调用 ID", detail.record.litellm_call_id],
+                  ["模型", detail.record.name],
+                  ["上游模型", detail.record.upstream_model],
+                  ["配置版本", detail.record.revision],
+                  ["调用人", caller(detail.record.actor)],
+                  ["调用时间", localTime(detail.record.started_at)],
+                  ["调用结果", statuses[detail.record.result]],
+                  ["供应商结果", statuses[detail.record.provider_outcome]],
+                  [
+                    "客户端结果",
+                    detail.record.client_outcome === "unknown"
+                      ? null
+                      : detail.record.client_outcome,
+                  ],
+                  ["端到端耗时（ms）", detail.record.end_to_end_ms],
+                  ["事件耗时（ms）", detail.record.duration_ms],
+                  ["输入 token", detail.record.prompt_tokens],
+                  ["输出 token", detail.record.completion_tokens],
+                  ["总 token", detail.record.total_tokens],
+                  ["用量来源", sources[detail.record.usage_source]],
+                  ["缓存命中", detail.record.cache_hit_tokens],
+                  ["缓存未命中", detail.record.cache_miss_tokens],
+                  [
+                    "推理 token（包含在输出中）",
+                    detail.record.reasoning_tokens,
+                  ],
+                  [
+                    "错误类别",
+                    detail.record.error ?? detail.record.error_category,
+                  ],
+                ].map(([key, value]) => (
+                  <div key={key}>
+                    <dt>{key}</dt>
+                    <dd>
+                      <Value value={value} />
+                    </dd>
                   </div>
                 ))}
-                {detail.content.reply !== null && (
-                  <div className="pg-message assistant">
-                    <strong>模型回复</strong>
-                    <p>{detail.content.reply}</p>
-                  </div>
-                )}
-              </>
-            )}
-          </section>
-        </div>
+              </dl>
+              <h3>调用内容</h3>
+              <p>{bodyStatuses[detail.content.status] ?? "未记录正文"}</p>
+              {detail.content.messages?.map((m, i) => (
+                <div className="pg-message" key={i}>
+                  <strong>{m.role}</strong>
+                  <p>{m.content}</p>
+                </div>
+              ))}
+              {detail.content.reply !== null && (
+                <div className="pg-message assistant">
+                  <strong>模型回复</strong>
+                  <p>{detail.content.reply}</p>
+                </div>
+              )}
+            </>
+          )}
+        </dialog>
       )}
     </div>
   );

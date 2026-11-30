@@ -12,7 +12,7 @@ from axi_gateway.launcher import loopback_guard
 from p3_console.server import HOST, ROOT, create_app
 from tests_p3.p31_fixture import build
 
-PORT = 18789
+PORT = int(os.environ.get("AXI_BROWSER_BASE_PORT", "18789"))
 
 
 def main() -> None:

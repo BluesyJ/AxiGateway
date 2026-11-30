@@ -1,5 +1,6 @@
 """Browser fixture: a loopback-only Playground and an authenticated fake provider."""
 
+import argparse
 import asyncio
 import json
 import os
@@ -15,8 +16,16 @@ from axi_gateway.bootstrap import verify_environment  # noqa: E402
 from axi_gateway.launcher import loopback_guard  # noqa: E402
 
 
-def main() -> None:
+def main() -> int:
     """Create a new synthetic store without reading the user's saved models."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--preview",
+        action="store_true",
+        help="Reuse the synthetic workbench on port 28793",
+    )
+    args = parser.parse_args()
+    base_port = int(os.environ.get("AXI_BROWSER_BASE_PORT", "18789"))
     if not sys.flags.isolated or not sys.flags.no_site:
         raise SystemExit("isolated_environment_required")
     verify_environment(ROOT, ROOT / ".venv-litellm")
@@ -71,12 +80,28 @@ def main() -> None:
     async def stats(request: Request) -> JSONResponse:
         return JSONResponse(counts)
 
-    async def run() -> None:
-        directory = ROOT / ".cache/local-model-browser" / uuid4().hex
-        directory.mkdir(parents=True)
-        (ROOT / ".cache/local-model-browser/current.json").write_text(
-            json.dumps({"directory": str(directory)}), encoding="utf8"
-        )
+    async def run() -> int:
+        if args.preview:
+            from axi_gateway.playground.models import ModelStore
+
+            directory = ROOT / ".cache/workbench-preview"
+            store = ModelStore(directory)
+            if not store.path.exists():
+                store.create(
+                    dict(
+                        name="演示模型",
+                        model="model-a",
+                        base_url="http://127.0.0.1:28794/v1",
+                        key="synthetic-key-a",
+                        expected_revision=0,
+                    )
+                )
+        else:
+            directory = ROOT / ".cache/local-model-browser" / uuid4().hex
+            directory.mkdir(parents=True)
+            (directory.parent / "current.json").write_text(
+                json.dumps({"directory": str(directory)}), encoding="utf8"
+            )
         fake = uvicorn.Server(
             uvicorn.Config(
                 Starlette(
@@ -86,7 +111,7 @@ def main() -> None:
                     ]
                 ),
                 host="127.0.0.1",
-                port=18792,
+                port=28794 if args.preview else base_port + 3,
                 access_log=False,
                 log_config=None,
             )
@@ -102,17 +127,22 @@ def main() -> None:
             "-S",
             "scripts/start_playground.py",
             "--port",
-            "18791",
+            "28793" if args.preview else str(base_port + 2),
             "--models-dir",
             str(directory),
             "--offline-models",
             cwd=ROOT,
-            stdout=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE
+            if args.preview
+            else asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.STDOUT,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
         try:
-            await process.communicate()
+            if process.stdout is not None:
+                async for line in process.stdout:
+                    print(line.decode("utf-8", errors="replace").rstrip(), flush=True)
+            return await process.wait()
         finally:
             if process.returncode is None:
                 await asyncio.to_thread(
@@ -124,8 +154,8 @@ def main() -> None:
             fake.should_exit = True
             await task
 
-    asyncio.run(run())
+    return asyncio.run(run())
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

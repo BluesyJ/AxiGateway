@@ -1,3 +1,4 @@
+import { fixtures } from "./browser-fixtures";
 import { defineConfig } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
@@ -20,7 +21,7 @@ export default defineConfig({
   ],
   outputDir: resolve(directory, "browser-output"),
   use: {
-    baseURL: "http://127.0.0.1:18789",
+    baseURL: fixtures.console,
     channel: "msedge",
     headless: true,
     viewport: { width: 1440, height: 1000 },
@@ -31,7 +32,7 @@ export default defineConfig({
   webServer: {
     command: `"${process.env.AXI_TEST_PYTHON || resolve(root, ".venv/Scripts/python.exe")}" -B -m tests_p3.p31_server`,
     cwd: root,
-    url: "http://127.0.0.1:18789/",
+    url: fixtures.console + "/",
     reuseExistingServer: false,
     timeout: 30000,
   },

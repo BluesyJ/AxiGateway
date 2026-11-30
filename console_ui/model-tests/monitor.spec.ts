@@ -1,13 +1,14 @@
+import { fixtures } from "../browser-fixtures";
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 const shots = resolve("../.cache/monitor-screenshots");
 mkdirSync(shots, { recursive: true });
-const headers = { "X-Playground": "1", Origin: "http://127.0.0.1:18791" };
+const headers = { "X-Playground": "1", Origin: fixtures.models };
 const profile = {
   name: "监控测试模型",
   model: "model-a",
-  base_url: "http://127.0.0.1:18792/v1",
+  base_url: fixtures.provider + "/v1",
   key: "synthetic-key-a",
   expected_revision: 0,
 };
@@ -63,7 +64,7 @@ test("conversation usage, persisted detail, model deletion and actual audit", as
   await page.goto("/");
   await nav(page, "模型对话");
   await page.getByLabel("对话模型").selectOption(created.id);
-  await page.getByRole("checkbox", { name: /保存本次对话内容/ }).check();
+  await page.getByRole("checkbox", { name: /附到调用记录/ }).check();
   await page.getByLabel("消息", { exact: true }).fill("monitor-body-sentinel");
   await page.getByRole("button", { name: "发送消息", exact: true }).click();
   await expect(page.locator(".pg-message.assistant").last()).toContainText(
@@ -72,7 +73,7 @@ test("conversation usage, persisted detail, model deletion and actual audit", as
   );
   await expect(page.locator(".monitor-chat-usage")).toContainText("17");
   await expect(
-    page.getByRole("checkbox", { name: /保存本次对话内容/ }),
+    page.getByRole("checkbox", { name: /附到调用记录/ }),
   ).not.toBeChecked();
   await shot(page, "chat-usage");
   await nav(page, "调用记录");
@@ -222,6 +223,12 @@ test("filters, pagination and unknown values", async ({ page }) => {
   await page.getByLabel("调用人").selectOption("unknown");
   await expect.poll(() => urls.at(-1)).toContain("caller=unknown");
   await expect(page.locator('[title="未知"]').first()).toHaveText("—");
+  const stats = page.getByText("用量与模型统计", { exact: true });
+  await expect(page.getByRole("heading", { name: "按模型统计" })).toBeHidden();
+  await stats.click();
+  await expect(page.getByRole("heading", { name: "按模型统计" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Token 用量" })).toBeVisible();
+  await stats.click();
   await shot(page, "records-unknown-page");
 });
 
