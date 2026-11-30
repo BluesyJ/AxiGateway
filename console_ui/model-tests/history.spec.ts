@@ -116,10 +116,29 @@ test("clear and new start unpersisted drafts; reload restores a readable old rev
   await history
     .getByRole("button", { name: "第一段历史", exact: true })
     .click();
+  const parallel = await reopened.context().newPage();
+  await enterChat(parallel, modelId);
+  await parallel
+    .getByRole("region", { name: "历史对话" })
+    .getByRole("button", { name: "第一段历史", exact: true })
+    .click();
   await send(reopened, "在重新打开的窗口续聊");
   await expect(reopened.locator(".pg-message.assistant").last()).toContainText(
     "收到 3 条消息",
   );
+  const draft = parallel.getByLabel("消息", { exact: true });
+  await draft.fill("另一个窗口中尚未发出的草稿");
+  const rejected = parallel.waitForResponse((r) =>
+    r.url().endsWith("/api/local/chat"),
+  );
+  await parallel.getByRole("button", { name: "发送消息", exact: true }).click();
+  expect((await rejected).status()).toBe(409);
+  await parallel.getByRole("button", { name: "刷新", exact: true }).click();
+  await expect(parallel.locator(".pg-message.user").last()).toContainText(
+    "在重新打开的窗口续聊",
+  );
+  await expect(draft).toHaveValue("另一个窗口中尚未发出的草稿");
+  await parallel.close();
   const revised = await request.put("/api/local/models/" + modelId, {
     headers,
     data: { ...profile, name: "修订后的历史测试", expected_revision: 1 },

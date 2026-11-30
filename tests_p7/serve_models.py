@@ -16,7 +16,7 @@ from axi_gateway.bootstrap import verify_environment  # noqa: E402
 from axi_gateway.launcher import loopback_guard  # noqa: E402
 
 
-def main() -> None:
+def main() -> int:
     """Create a new synthetic store without reading the user's saved models."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -80,7 +80,7 @@ def main() -> None:
     async def stats(request: Request) -> JSONResponse:
         return JSONResponse(counts)
 
-    async def run() -> None:
+    async def run() -> int:
         if args.preview:
             from axi_gateway.playground.models import ModelStore
 
@@ -132,12 +132,12 @@ def main() -> None:
             str(directory),
             "--offline-models",
             cwd=ROOT,
-            stdout=asyncio.subprocess.PIPE,
+            stdout=None if args.preview else asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.STDOUT,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
         try:
-            await process.communicate()
+            return await process.wait()
         finally:
             if process.returncode is None:
                 await asyncio.to_thread(
@@ -149,8 +149,8 @@ def main() -> None:
             fake.should_exit = True
             await task
 
-    asyncio.run(run())
+    return asyncio.run(run())
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

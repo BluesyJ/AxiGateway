@@ -59,12 +59,7 @@ test("add models, real proxy multi-turn path and isolated model switching", asyn
   ).toBeVisible();
   await shot(page, "models-empty");
   await add(page, "测试模型 A", "model-a");
-  await add(page, "测试模型 B", "model-b", "synthetic-key-b");
-  await shot(page, "models-normal");
-  const search = page.getByRole("searchbox", { name: "搜索模型" });
-  await search.fill("MODEL-A");
   const table = page.getByRole("table", { name: "模型列表" });
-  await expect(table.getByText("测试模型 B")).toHaveCount(0);
   await table
     .getByRole("row", { name: /测试模型 A/ })
     .getByRole("button", { name: "对话", exact: true })
@@ -76,7 +71,39 @@ test("add models, real proxy multi-turn path and isolated model switching", asyn
   await send(page, "private-user-body-sentinel", "model-a，收到 1 条消息");
   await send(page, "继续上一轮", "model-a，收到 3 条消息");
   await shot(page, "chat-normal");
-  await select.selectOption({ label: "测试模型 B · model-b" });
+  await nav(page, "模型管理");
+  await add(page, "测试模型 B", "model-b", "synthetic-key-b");
+  await shot(page, "models-normal");
+  const search = page.getByRole("searchbox", { name: "搜索模型" });
+  await search.fill("MODEL-A");
+  await expect(table.getByText("测试模型 B")).toHaveCount(0);
+  await search.fill("");
+  // The manager knows B, but the chat's cached catalog only knows A.
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    "**/api/local/models",
+    async (route) => {
+      await gate;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  try {
+    await table
+      .getByRole("row", { name: /测试模型 B/ })
+      .getByRole("button", { name: "对话", exact: true })
+      .click();
+    await expect(page.getByRole("button", { name: "新建对话" })).toBeEnabled();
+    await expect(page.getByLabel("消息", { exact: true })).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(select.locator("option:checked")).toHaveText(
+    "测试模型 B · model-b",
+  );
   await expect(page.locator(".pg-message")).toHaveCount(0);
   await send(page, "模型切换测试", "model-b，收到 1 条消息");
   const catalog = (
@@ -123,10 +150,11 @@ test("edit retains key, changed destination rejects reuse and deletion updates l
   const edit = table
     .getByRole("row", { name: /测试模型 B/ })
     .getByRole("button", { name: "编辑", exact: true });
-  await page.setViewportSize({ width: 390, height: 844 });
   await edit.click();
   const dialog = page.getByRole("dialog", { name: "编辑模型" });
   await expect(dialog.getByLabel("显示名称", { exact: true })).toBeFocused();
+  await shot(page, "model-edit-drawer");
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(edit).toBeFocused();

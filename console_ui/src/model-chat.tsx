@@ -313,9 +313,7 @@ export function ModelChat({
   const [configOpen, setConfigOpen] = useState(true);
   const [historyOpen, setHistoryOpen] = useState(true);
   const pane = useRef<HTMLDivElement>(null);
-  const modelId =
-    current?.model ??
-    (models.some((m) => m.id === selected) ? selected : (models[0]?.id ?? ""));
+  const modelId = current?.model ?? (selected || models[0]?.id || "");
   const model = models.find((m) => m.id === modelId);
   const stale = !!current && (!model || model.revision !== current.revision);
   const busy = historyLoading || !!operation;
@@ -323,6 +321,7 @@ export function ModelChat({
   const maxTokens = Number(tokens);
   const canSend =
     !busy &&
+    !initialModel &&
     !stale &&
     !unsaved &&
     !!model &&
@@ -335,7 +334,7 @@ export function ModelChat({
   function show(chat: Transcript | null, nextModel = modelId) {
     setCurrent(chat);
     setSelected(chat?.model ?? nextModel);
-    setPrompt("");
+    if (!chat || chat.id !== current?.id) setPrompt("");
     setSaveContent(false);
     setUnsaved(false);
     setChatError("");
@@ -387,17 +386,11 @@ export function ModelChat({
       handledModel.current = undefined;
       return;
     }
-    if (
-      !active ||
-      busy ||
-      handledModel.current === initialModel ||
-      !models.some((m) => m.id === initialModel)
-    )
-      return;
+    if (!active || busy || handledModel.current === initialModel) return;
     handledModel.current = initialModel;
     show(null, initialModel);
     onModelSelectionHandled?.();
-  }, [active, busy, initialModel, models, onModelSelectionHandled]);
+  }, [active, busy, initialModel, onModelSelectionHandled]);
 
   useEffect(() => {
     if (active && pane.current)
@@ -583,9 +576,9 @@ export function ModelChat({
                 onChange={(e) => show(null, e.target.value)}
               >
                 {!modelId && <option value="">请选择模型</option>}
-                {current && !model && (
-                  <option value={current.model}>
-                    {current.name}（已删除）
+                {modelId && !model && (
+                  <option value={modelId}>
+                    {current ? current.name + "（已删除）" : "所选模型暂不可用"}
                   </option>
                 )}
                 {models.map((m) => (
