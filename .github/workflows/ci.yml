@@ -89,3 +89,16 @@ jobs:
           retention-days: 7
           include-hidden-files: true
           if-no-files-found: ignore
+
+      - name: Save synthetic workbench screenshots
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: workbench-screenshots-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            .cache/model-screenshots/*.png
+            .cache/monitor-screenshots/*.png
+            .cache/playground-screenshots/*.png
+          retention-days: 14
+          include-hidden-files: true
+          if-no-files-found: error

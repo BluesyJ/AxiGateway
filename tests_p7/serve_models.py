@@ -1,5 +1,6 @@
 """Browser fixture: a loopback-only Playground and an authenticated fake provider."""
 
+import argparse
 import asyncio
 import json
 import os
@@ -17,6 +18,13 @@ from axi_gateway.launcher import loopback_guard  # noqa: E402
 
 def main() -> None:
     """Create a new synthetic store without reading the user's saved models."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--preview",
+        action="store_true",
+        help="Reuse the synthetic workbench on port 18793",
+    )
+    args = parser.parse_args()
     if not sys.flags.isolated or not sys.flags.no_site:
         raise SystemExit("isolated_environment_required")
     verify_environment(ROOT, ROOT / ".venv-litellm")
@@ -72,11 +80,27 @@ def main() -> None:
         return JSONResponse(counts)
 
     async def run() -> None:
-        directory = ROOT / ".cache/local-model-browser" / uuid4().hex
-        directory.mkdir(parents=True)
-        (ROOT / ".cache/local-model-browser/current.json").write_text(
-            json.dumps({"directory": str(directory)}), encoding="utf8"
-        )
+        if args.preview:
+            from axi_gateway.playground.models import ModelStore
+
+            directory = ROOT / ".cache/workbench-preview"
+            store = ModelStore(directory)
+            if not store.path.exists():
+                store.create(
+                    dict(
+                        name="演示模型",
+                        model="model-a",
+                        base_url="http://127.0.0.1:18794/v1",
+                        key="synthetic-key-a",
+                        expected_revision=0,
+                    )
+                )
+        else:
+            directory = ROOT / ".cache/local-model-browser" / uuid4().hex
+            directory.mkdir(parents=True)
+            (directory.parent / "current.json").write_text(
+                json.dumps({"directory": str(directory)}), encoding="utf8"
+            )
         fake = uvicorn.Server(
             uvicorn.Config(
                 Starlette(
@@ -86,7 +110,7 @@ def main() -> None:
                     ]
                 ),
                 host="127.0.0.1",
-                port=18792,
+                port=18794 if args.preview else 18792,
                 access_log=False,
                 log_config=None,
             )
@@ -102,7 +126,7 @@ def main() -> None:
             "-S",
             "scripts/start_playground.py",
             "--port",
-            "18791",
+            "18793" if args.preview else "18791",
             "--models-dir",
             str(directory),
             "--offline-models",
