@@ -587,7 +587,6 @@ export function ModelChat({
                   </option>
                 ))}
               </select>
-              <small>OpenAI 兼容接口</small>
             </div>
             <div className="mc-config-group">
               <h2>生成参数</h2>
@@ -686,11 +685,9 @@ export function ModelChat({
               disabled={busy || stale || unsaved || !model}
             />
             <div className="mc-compose-bar">
-              <small>
-                {(current?.messages.length ?? 0) >= 32
-                  ? "已达 16 轮，请新建对话。"
-                  : "对话在本机加密保存"}
-              </small>
+              {(current?.messages.length ?? 0) >= 32 && (
+                <small>已达 16 轮，请新建对话。</small>
+              )}
               <button type="submit" disabled={!canSend} className="mc-send">
                 <Send size={15} />
                 {sending ? "等待回复…" : "发送消息"}

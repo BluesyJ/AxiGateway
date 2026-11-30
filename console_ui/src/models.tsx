@@ -138,7 +138,7 @@ function ModelDialog({
             expected_revision: model?.revision ?? 0,
           },
         );
-        onSaved("模型已保存，可以开始对话。保存过程没有调用模型。");
+        onSaved("模型已保存");
       }
     } catch (e) {
       setError(failed(e));
@@ -194,15 +194,11 @@ function ModelDialog({
                 name="base_url"
                 type="url"
                 aria-label="API Base URL"
-                aria-describedby="model-endpoint-hint"
                 required
                 maxLength={2048}
                 defaultValue={model?.base_url}
                 placeholder="https://api.example.com/v1"
               />
-              <small id="model-endpoint-hint">
-                填写基础地址，不附加 /chat/completions。
-              </small>
             </label>
             <label>
               API Key
@@ -210,7 +206,6 @@ function ModelDialog({
                 name="key"
                 type="password"
                 aria-label="API Key"
-                aria-describedby="model-key-hint"
                 autoComplete="new-password"
                 maxLength={4096}
                 placeholder={
@@ -219,7 +214,6 @@ function ModelDialog({
                     : "本地免认证服务可留空"
                 }
               />
-              <small id="model-key-hint">在本机加密保存，保存后不回显。</small>
             </label>
           </fieldset>
         )}

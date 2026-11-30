@@ -42,7 +42,7 @@
 .mc-config { min-width: 0; overflow-y: auto; border-right: 1px solid var(--mc-line); background: #fafbfe; }
 .mc-config-group { display: grid; gap: 9px; padding: 18px 14px; border-bottom: 1px solid var(--mc-line); }
 .mc-config-group h2, .mc-history h2 { font-size: 14px; font-weight: 600; }
-.mc-config-group label, .mc-config-group small, .mc-muted, .mc-status, .mc-history-count,
+.mc-config-group label, .mc-muted, .mc-status, .mc-history-count,
 .mc-history-tools, .mc-day h3, .mc-compose-bar small, .mc-usage { color: #606e82; font-size: 12px; }
 .mc-config-group label { display: grid; gap: 6px; }
 .mc-config-group select, .mc-config-group input[type="number"] {
@@ -114,7 +114,7 @@
 }
 .mc-compose textarea:focus { outline: none; }
 .mc-compose-bar { justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-.mc-send { gap: 7px; border-radius: 6px; padding: 8px 13px; color: #fff; background: #435de0; font-size: 13px; font-weight: 600; }
+.mc-send { margin-left: auto; gap: 7px; border-radius: 6px; padding: 8px 13px; color: #fff; background: #435de0; font-size: 13px; font-weight: 600; }
 .mc-send:hover:enabled { background: #344bc5; }
 .mc-history { display: flex; min-width: 0; min-height: 0; flex-direction: column; padding: 16px 10px 12px; border-left: 1px solid var(--mc-line); background: #fcfdff; }
 .mc-history-head, .mc-history-tools { justify-content: space-between; gap: 8px; padding: 0 4px 10px; }
