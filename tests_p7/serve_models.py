@@ -132,11 +132,16 @@ def main() -> int:
             str(directory),
             "--offline-models",
             cwd=ROOT,
-            stdout=None if args.preview else asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE
+            if args.preview
+            else asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.STDOUT,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
         try:
+            if process.stdout is not None:
+                async for line in process.stdout:
+                    print(line.decode("utf-8", errors="replace").rstrip(), flush=True)
             return await process.wait()
         finally:
             if process.returncode is None:
