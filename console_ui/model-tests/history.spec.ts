@@ -1,3 +1,4 @@
+import { fixtures } from "../browser-fixtures";
 import {
   expect,
   test as base,
@@ -7,11 +8,11 @@ import {
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 
-const headers = { "X-Playground": "1", Origin: "http://127.0.0.1:18791" };
+const headers = { "X-Playground": "1", Origin: fixtures.models };
 const profile = {
   name: "离线历史测试",
   model: "model-a",
-  base_url: "http://127.0.0.1:18792/v1",
+  base_url: fixtures.provider + "/v1",
   key: "synthetic-key-a",
   expected_revision: 0,
 };
@@ -107,21 +108,32 @@ test("clear and new start unpersisted drafts; reload restores a readable old rev
   await page.getByRole("button", { name: "新建对话" }).click();
   await expect(page.locator(".pg-message")).toHaveCount(0);
   expect(await rows()).toHaveLength(2);
-  const history = page.getByRole("region", { name: "历史对话" });
+  const reopened = await page.context().newPage();
+  await page.close();
+  await reopened.goto("/");
+  await navigate(reopened, "模型对话");
+  const history = reopened.getByRole("region", { name: "历史对话" });
   await history
     .getByRole("button", { name: "第一段历史", exact: true })
     .click();
+  await send(reopened, "在重新打开的窗口续聊");
+  await expect(reopened.locator(".pg-message.assistant").last()).toContainText(
+    "收到 3 条消息",
+  );
   const revised = await request.put("/api/local/models/" + modelId, {
     headers,
     data: { ...profile, name: "修订后的历史测试", expected_revision: 1 },
   });
   expect(revised.ok()).toBeTruthy();
-  await page.reload();
-  await navigate(page, "模型对话");
-  await expect(page.locator(".pg-message.user")).toContainText("第一段历史");
-  await expect(page.getByText(/此对话使用的模型配置已变更/)).toBeVisible();
+  await reopened.reload();
+  await navigate(reopened, "模型对话");
+  await expect(reopened.locator(".pg-message.user")).toHaveText([
+    /第一段历史/,
+    /在重新打开的窗口续聊/,
+  ]);
+  await expect(reopened.getByText(/此对话使用的模型配置已变更/)).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "发送消息", exact: true }),
+    reopened.getByRole("button", { name: "发送消息", exact: true }),
   ).toBeDisabled();
 });
 

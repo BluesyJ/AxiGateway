@@ -1,14 +1,15 @@
+import { fixtures } from "../browser-fixtures";
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync, readdirSync, mkdirSync } from "node:fs";
 import { resolve, join } from "node:path";
 const shots = resolve("../.cache/model-screenshots");
 mkdirSync(shots, { recursive: true });
-const headers = { "X-Playground": "1", Origin: "http://127.0.0.1:18791" };
-const base = "http://127.0.0.1:18792/v1";
+const headers = { "X-Playground": "1", Origin: fixtures.models };
+const base = fixtures.provider + "/v1";
 async function stats(
   page: Page,
 ): Promise<{ calls: number; credential_mismatches: number }> {
-  return (await page.request.get("http://127.0.0.1:18792/__stats")).json();
+  return (await page.request.get(fixtures.provider + "/__stats")).json();
 }
 async function nav(page: Page, name: string) {
   await page
@@ -134,7 +135,7 @@ test("edit retains key, changed destination rejects reuse and deletion updates l
   await expect(page.getByLabel("API Key", { exact: true })).toHaveValue("");
   await page
     .getByLabel("API Base URL", { exact: true })
-    .fill("http://127.0.0.1:18793/v1");
+    .fill(fixtures.provider + "/other/v1");
   await page.getByRole("button", { name: "保存模型", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText(
     "旧 Key 不会发送到新地址",

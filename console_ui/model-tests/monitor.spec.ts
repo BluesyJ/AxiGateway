@@ -1,13 +1,14 @@
+import { fixtures } from "../browser-fixtures";
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 const shots = resolve("../.cache/monitor-screenshots");
 mkdirSync(shots, { recursive: true });
-const headers = { "X-Playground": "1", Origin: "http://127.0.0.1:18791" };
+const headers = { "X-Playground": "1", Origin: fixtures.models };
 const profile = {
   name: "监控测试模型",
   model: "model-a",
-  base_url: "http://127.0.0.1:18792/v1",
+  base_url: fixtures.provider + "/v1",
   key: "synthetic-key-a",
   expected_revision: 0,
 };

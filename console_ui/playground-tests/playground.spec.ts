@@ -1,10 +1,11 @@
+import { fixtures } from "../browser-fixtures";
 import { test, expect, type Page } from "@playwright/test";
 import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
 const shots = resolve("../.cache/playground-screenshots");
 mkdirSync(shots, { recursive: true });
-const headers = { "X-Playground": "1", Origin: "http://127.0.0.1:18790" };
+const headers = { "X-Playground": "1", Origin: fixtures.demo };
 const tabs = ["调用试验", "应用权限", "演示调用记录", "演示治理审计"];
 async function shot(page: Page, name: string) {
   await page.screenshot({

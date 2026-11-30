@@ -1,3 +1,4 @@
+import { fixtures } from "./browser-fixtures";
 import { defineConfig } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
@@ -10,7 +11,7 @@ export default defineConfig({
   outputDir: resolve(root, ".cache/model-browser-results"),
   reporter: [["list"]],
   use: {
-    baseURL: "http://127.0.0.1:18791",
+    baseURL: fixtures.models,
     channel: "msedge",
     headless: true,
     viewport: { width: 1440, height: 1000 },
@@ -21,7 +22,7 @@ export default defineConfig({
   webServer: {
     command: `"${resolve(root, ".venv-litellm/Scripts/python.exe")}" -I -S tests_p7/serve_models.py`,
     cwd: root,
-    url: "http://127.0.0.1:18791/",
+    url: fixtures.models + "/",
     reuseExistingServer: false,
     timeout: 120000,
   },

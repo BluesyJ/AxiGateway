@@ -22,9 +22,10 @@ def main() -> None:
     parser.add_argument(
         "--preview",
         action="store_true",
-        help="Reuse the synthetic workbench on port 18793",
+        help="Reuse the synthetic workbench on port 28793",
     )
     args = parser.parse_args()
+    base_port = int(os.environ.get("AXI_BROWSER_BASE_PORT", "18789"))
     if not sys.flags.isolated or not sys.flags.no_site:
         raise SystemExit("isolated_environment_required")
     verify_environment(ROOT, ROOT / ".venv-litellm")
@@ -90,7 +91,7 @@ def main() -> None:
                     dict(
                         name="演示模型",
                         model="model-a",
-                        base_url="http://127.0.0.1:18794/v1",
+                        base_url="http://127.0.0.1:28794/v1",
                         key="synthetic-key-a",
                         expected_revision=0,
                     )
@@ -110,7 +111,7 @@ def main() -> None:
                     ]
                 ),
                 host="127.0.0.1",
-                port=18794 if args.preview else 18792,
+                port=28794 if args.preview else base_port + 3,
                 access_log=False,
                 log_config=None,
             )
@@ -126,7 +127,7 @@ def main() -> None:
             "-S",
             "scripts/start_playground.py",
             "--port",
-            "18793" if args.preview else "18791",
+            "28793" if args.preview else str(base_port + 2),
             "--models-dir",
             str(directory),
             "--offline-models",
