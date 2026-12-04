@@ -131,6 +131,59 @@ def test_cross_model_counts_filter_pagination_null_and_history(tmp_path: Path) -
     assert detail["content"]["status"] == "disabled"
 
 
+def test_disconnect_result_counts_partial_usage_once(tmp_path: Path) -> None:
+    from axi_gateway.playground.monitor import Monitor
+    from axi_gateway.playground.monitor_queries import MonitorQueries
+
+    store = ModelStore(tmp_path)
+    model = store.create(PROFILE)
+    partial, no_usage, normal = (str(uuid4()) for _ in range(3))
+    for call_id in (partial, no_usage, normal):
+        event(tmp_path, model["id"], call_id, None if call_id == no_usage else 17)
+    path = tmp_path / "proxies" / model["id"] / "events/events.sqlite3"
+    with sqlite3.connect(path) as db:
+        db.execute(
+            "UPDATE events SET stream=1,client_outcome='client_disconnected',"
+            "usage_source='estimated' WHERE litellm_call_id IN (?,?)",
+            (partial, no_usage),
+        )
+        db.execute(
+            "UPDATE events SET cost_amount=0.0000017,cost_currency='USD',"
+            "cost_source='litellm_builtin',price_version='fixture-v1' "
+            "WHERE litellm_call_id=?",
+            (partial,),
+        )
+    monitor = Monitor(tmp_path)
+    monitor.begin(partial, model)
+    monitor.finish(partial, "success", 150, [], None, False, ())
+    query = MonitorQueries(store)
+    result = query.query({})
+    for counts in (result, result["models"][0]):
+        assert (counts["success"], counts["errors"], counts["interrupted"]) == (1, 0, 2)
+    filtered = query.query({"result": "client_disconnected"})
+    assert {r["litellm_call_id"] for r in filtered["items"]} == {partial, no_usage}
+    assert query.query({"result": "success"})["total"] == 1
+    group = next(g for g in filtered["usage"] if g["usage_source"] == "estimated")
+    assert (group["requests"], group["total_tokens_known"], group["total_tokens"]) == (
+        2,
+        1,
+        17,
+    )
+    detail = query.detail(model["id"], partial)["record"]
+    assert (
+        detail["result"] == "client_disconnected"
+        and detail["provider_outcome"] == "success"
+    )
+    assert (
+        detail["cost_amount"],
+        detail["cost_currency"],
+        detail["cost_source"],
+        detail["price_version"],
+    ) == (0.0000017, "USD", "litellm_builtin", "fixture-v1")
+    empty = query.detail(model["id"], no_usage)["record"]
+    assert empty["total_tokens"] is None and empty["cost_amount"] is None
+
+
 def test_invalid_filters_and_missing_details(tmp_path: Path) -> None:
     from axi_gateway.playground.monitor_queries import MonitorQueries
 

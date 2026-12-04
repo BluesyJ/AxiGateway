@@ -34,6 +34,10 @@ type RecordRow = {
   cache_miss_tokens: number | null;
   reasoning_tokens: number | null;
   content_status: string;
+  cost_amount: number | null;
+  cost_currency: string | null;
+  cost_source: string | null;
+  price_version: string | null;
 };
 type ModelSummary = {
   model_id: string;
@@ -41,6 +45,7 @@ type ModelSummary = {
   requests: number;
   success: number;
   errors: number;
+  interrupted: number;
   avg_duration_ms: number | null;
   usage: Usage[];
 };
@@ -48,6 +53,7 @@ type Records = {
   total: number;
   success: number;
   errors: number;
+  interrupted: number;
   items: RecordRow[];
   models: ModelSummary[];
   usage: Usage[];
@@ -72,7 +78,7 @@ type Detail = {
   };
 };
 const sources: Record<string, string> = {
-  reported: "供应商报告",
+  reported: "服务商返回",
   derived: "推导",
   estimated: "估算",
   missing: "缺失",
@@ -81,6 +87,7 @@ const sources: Record<string, string> = {
 const statuses: Record<string, string> = {
   success: "成功",
   error: "失败",
+  client_disconnected: "客户端断开",
   unknown: "未知",
 };
 const bodyStatuses: Record<string, string> = {
@@ -94,6 +101,10 @@ export const localTime = (value: string | null) =>
   value ? new Date(value).toLocaleString() : "—";
 export const caller = (value: string | null) =>
   value === "local-operator" ? "本机操作员（未登录）" : "未知";
+export function tokenText(value: number | null | undefined, source?: string) {
+  if (value == null) return null;
+  return (source === "estimated" ? "约 " : "") + value.toLocaleString();
+}
 export function Value({
   value,
   ms = false,
@@ -173,7 +184,6 @@ function UsageTable({ rows }: { rows: Usage[] }) {
             <tr key={r.usage_source}>
               <td>
                 <Badge value={r.usage_source} />
-                <small>{r.usage_source}</small>
               </td>
               <td>{r.requests}</td>
               <td>
@@ -357,7 +367,11 @@ export function Monitoring({
               ["请求数", data.total],
               ["成功", data.success],
               ["失败", data.errors],
-              ["结果未知", data.total - data.success - data.errors],
+              ["客户端断开", data.interrupted],
+              [
+                "结果未知",
+                data.total - data.success - data.errors - data.interrupted,
+              ],
             ].map(([label, count]) => (
               <Card key={label} className="monitor-metric">
                 <span>{label}</span>
@@ -378,7 +392,7 @@ export function Monitoring({
                     <th>模型 / 调用人</th>
                     <th>结果</th>
                     <th>输入 / 输出 token</th>
-                    <th>总 token / 来源</th>
+                    <th>总 token</th>
                     <th>调用耗时</th>
                     <th>详情</th>
                   </tr>
@@ -393,19 +407,22 @@ export function Monitoring({
                       </td>
                       <td>
                         <Badge value={r.result} />
-                        {r.client_outcome === "client_disconnected" && (
-                          <span className="pg-tag error">客户端断开</span>
-                        )}
                       </td>
                       <td>
-                        <Value value={r.prompt_tokens} /> /{" "}
-                        <Value value={r.completion_tokens} />
+                        <Value
+                          value={tokenText(r.prompt_tokens, r.usage_source)}
+                        />{" "}
+                        /{" "}
+                        <Value
+                          value={tokenText(r.completion_tokens, r.usage_source)}
+                        />
                       </td>
                       <td>
-                        <Value value={r.total_tokens} />
-                        <small>
-                          <Badge value={r.usage_source} />
-                        </small>
+                        <Value
+                          value={tokenText(r.total_tokens, r.usage_source)}
+                        />
+                        {r.usage_source === "unknown" &&
+                          r.total_tokens != null && <small>来源未知</small>}
                       </td>
                       <td>
                         <Value value={r.end_to_end_ms ?? r.duration_ms} ms />
@@ -442,7 +459,7 @@ export function Monitoring({
                       <tr>
                         <th>模型</th>
                         <th>请求数</th>
-                        <th>成功 / 失败 / 未知</th>
+                        <th>成功 / 失败 / 断开 / 未知</th>
                         <th>平均调用耗时</th>
                       </tr>
                     </thead>
@@ -458,8 +475,8 @@ export function Monitoring({
                           </td>
                           <td>{m.requests}</td>
                           <td>
-                            {m.success} / {m.errors} /{" "}
-                            {m.requests - m.success - m.errors}
+                            {m.success} / {m.errors} / {m.interrupted} /{" "}
+                            {m.requests - m.success - m.errors - m.interrupted}
                           </td>
                           <td>
                             <Value value={m.avg_duration_ms} ms />
@@ -552,19 +569,62 @@ export function Monitoring({
                   ["调用人", caller(detail.record.actor)],
                   ["调用时间", localTime(detail.record.started_at)],
                   ["调用结果", statuses[detail.record.result]],
-                  ["供应商结果", statuses[detail.record.provider_outcome]],
+                  [
+                    "LiteLLM 回调结果",
+                    statuses[detail.record.provider_outcome],
+                  ],
                   [
                     "客户端结果",
                     detail.record.client_outcome === "unknown"
                       ? null
-                      : detail.record.client_outcome,
+                      : statuses[detail.record.client_outcome],
                   ],
                   ["端到端耗时（ms）", detail.record.end_to_end_ms],
                   ["事件耗时（ms）", detail.record.duration_ms],
-                  ["输入 token", detail.record.prompt_tokens],
-                  ["输出 token", detail.record.completion_tokens],
-                  ["总 token", detail.record.total_tokens],
+                  [
+                    "输入 token",
+                    tokenText(
+                      detail.record.prompt_tokens,
+                      detail.record.usage_source,
+                    ),
+                  ],
+                  [
+                    "输出 token",
+                    tokenText(
+                      detail.record.completion_tokens,
+                      detail.record.usage_source,
+                    ),
+                  ],
+                  [
+                    "总 token",
+                    tokenText(
+                      detail.record.total_tokens,
+                      detail.record.usage_source,
+                    ),
+                  ],
                   ["用量来源", sources[detail.record.usage_source]],
+                  [
+                    "费用估算（非账单）",
+                    detail.record.cost_amount != null &&
+                    detail.record.cost_currency
+                      ? detail.record.cost_amount.toLocaleString(undefined, {
+                          maximumSignificantDigits: 15,
+                        }) +
+                        " " +
+                        detail.record.cost_currency
+                      : null,
+                  ],
+                  ...(detail.record.price_version
+                    ? [
+                        [
+                          "价格来源",
+                          detail.record.cost_source === "litellm_builtin"
+                            ? "LiteLLM 内置价目"
+                            : "自定义价目",
+                        ],
+                        ["价目版本", detail.record.price_version],
+                      ]
+                    : []),
                   ["缓存命中", detail.record.cache_hit_tokens],
                   ["缓存未命中", detail.record.cache_miss_tokens],
                   [
