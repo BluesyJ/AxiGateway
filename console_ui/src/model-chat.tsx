@@ -10,7 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api, failed, type Model } from "./models";
-import { Value, localApi } from "./monitor";
+import { Value, localApi, tokenText } from "./monitor";
 import "./chat-workbench.css";
 
 type Message = { role: "user" | "assistant"; content: string };
@@ -88,10 +88,17 @@ function CallUsage({
   return (
     <div className="monitor-chat-usage mc-usage">
       <span>
-        本次耗时 {call.elapsed} ms · 输入 <Value value={usage?.prompt_tokens} />{" "}
-        · 输出 <Value value={usage?.completion_tokens} /> · 总 token{" "}
-        <Value value={usage?.total_tokens} /> · 来源{" "}
-        {usage?.usage_source ?? "待入库"}
+        本次耗时 {call.elapsed} ms · 输入{" "}
+        <Value value={tokenText(usage?.prompt_tokens, usage?.usage_source)} /> ·
+        输出{" "}
+        <Value
+          value={tokenText(usage?.completion_tokens, usage?.usage_source)}
+        />{" "}
+        · 总 token{" "}
+        <Value value={tokenText(usage?.total_tokens, usage?.usage_source)} />
+        {usage?.usage_source === "unknown" &&
+          usage.total_tokens != null &&
+          "（来源未知）"}
       </span>
       {onViewRecords && (
         <button type="button" className="mc-link" onClick={onViewRecords}>

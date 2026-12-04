@@ -27,6 +27,10 @@ EVENT_FIELDS = (
     "cache_miss_source",
     "reasoning_tokens",
     "error_category",
+    "cost_amount",
+    "cost_currency",
+    "cost_source",
+    "price_version",
 )
 
 
@@ -106,7 +110,9 @@ class MonitorQueries:
             "WITH records AS (SELECT " + fields + ","
             "e.model_alias AS model_id,COALESCE(t.name,?) AS name,"
             "t.upstream_model,t.revision,t.actor,"
-            "COALESCE(t.outcome,e.provider_outcome) AS result,"
+            "CASE WHEN e.stream=1 AND e.client_outcome='client_disconnected' "
+            "THEN e.client_outcome ELSE COALESCE(t.outcome,e.provider_outcome) "
+            "END AS result,"
             "t.duration_ms AS end_to_end_ms,t.error,"
             "COALESCE(t.content_status,'not_recorded') AS content_status "
             "FROM events e LEFT JOIN calls t ON t.call_id=e.litellm_call_id "
@@ -144,7 +150,7 @@ class MonitorQueries:
                 clauses.append(col)
                 values.append(value)
         for key, choices in (
-            ("result", ("success", "error", "unknown")),
+            ("result", ("success", "error", "client_disconnected", "unknown")),
             ("usage_source", SOURCES),
             ("caller", ("local-operator", "unknown")),
         ):
@@ -185,6 +191,8 @@ class MonitorQueries:
                         base + "SELECT COUNT(*) AS requests,"
                         "COUNT(CASE WHEN result='success' THEN 1 END) AS success,"
                         "COUNT(CASE WHEN result='error' THEN 1 END) AS errors,"
+                        "COUNT(CASE WHEN result='client_disconnected' THEN 1 END) "
+                        "AS interrupted,"
                         "COUNT(COALESCE(end_to_end_ms,duration_ms)) AS latency_known,"
                         "SUM(COALESCE(end_to_end_ms,duration_ms)) AS latency_sum "
                         "FROM records" + where,
@@ -248,6 +256,7 @@ class MonitorQueries:
             total=sum(r["requests"] for r in models),
             success=sum(r["success"] for r in models),
             errors=sum(r["errors"] for r in models),
+            interrupted=sum(r["interrupted"] for r in models),
             page=page,
             size=size,
             items=items[(page - 1) * size : page * size],

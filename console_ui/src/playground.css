@@ -240,7 +240,8 @@ input[type="checkbox"] {
     background: #fbeaec;
     color: #a0334b;
 }
-.pg-tag.estimated {
+.pg-tag.estimated,
+.pg-tag.client_disconnected {
     background: #fff0da;
     color: #894c09;
 }

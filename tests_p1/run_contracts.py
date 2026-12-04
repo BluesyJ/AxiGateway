@@ -521,6 +521,13 @@ async def main(report_path: Path | None = None, *, p2_privacy: bool = False) -> 
                         and (event["usage"]["prompt_tokens"] or 0) > 0
                         else "unknown"
                     )
+                    if mode == "abort-mid":
+                        assert ANSWER.encode() in received and b"[DONE]" not in received
+                        assert event["usage"]["completion_tokens"] > 0
+                        assert (
+                            event["usage"]["total_tokens"]
+                            >= event["usage"]["completion_tokens"]
+                        )
                     if mode == "normal" and not stream:
                         assert event["usage"]["usage_source"] == "reported"
                         assert event["usage"]["total_tokens"] == 32
